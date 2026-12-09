@@ -61,6 +61,11 @@ table tbody tr:last-child td{border-bottom:none;}
   .map-container{height:380px;}
   table{font-size:11px;}
 }
+.site-label{background:none;border:none;box-shadow:none;padding:0;
+  color:#1F2A37;font-weight:600;font-size:11px;white-space:nowrap;
+  text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;}
+.site-label::before{display:none;}
+.labels-hidden .site-label{display:none;}
 </style>
 </head>
 <body>
@@ -69,7 +74,7 @@ table tbody tr:last-child td{border-bottom:none;}
     <h1>SMART ALERT Multitemp</h1>
     <p>Multi-Temporal Flood Risk Assessment — East Africa Refugee Settlements</p>
     <div class="subtitle">GloFAS ensemble forecasts, issue dates 2026-12-07 (40%) + 2026-12-08 (60%)</div>
-    <div class="timestamp">Dashboard generated on 2026-12-09 05:14:38</div>
+    <div class="timestamp">Dashboard generated on 2026-12-09 11:00:00</div>
   </div>
   <div class="content">
 
@@ -174,6 +179,10 @@ const valText = (m, v) => !hasV(v) ? 'N/A'
     : m === 'extent' ? (100 * v).toFixed(0) + '%'
     : Number(v).toFixed(2) + ' m';
 
+// Minimum zoom at which labels show when no site is selected.
+// 0 = always visible. Set to 9 if the national view is too crowded.
+const LABEL_MIN_ZOOM = 0;
+
 // ── Filtering ─────────────────────────────────────────────────────────────
 function filteredData() {
     const site = $('siteFilter').value, iso = $('countryFilter').value;
@@ -242,10 +251,16 @@ function drawLayer(data) {
         onEachFeature: (f, layer) => {
             layersByCode[keyOf(f.properties)] = layer;
             layer.bindPopup(() => popupHtml(f.properties));
+            layer.bindTooltip(esc(f.properties.name), {        // NEW: site name label
+                permanent: true,
+                direction: 'center',
+                className: 'site-label'
+            });
             layer.on('mouseover', function () { this.setStyle({ weight: 3, color: '#000', fillOpacity: 0.9 }); });
             layer.on('mouseout', function () { this.setStyle(styleFor(f)); });
         }
     }).addTo(map);
+    updateLabelVisibility();                                  // NEW
 }
 
 function zoomTo(data) {
@@ -393,6 +408,13 @@ function addCountryLayer() {
     }).addTo(map);
 }
 
+function updateLabelVisibility() {
+    if (!map) return;
+    const showAll = map.getZoom() >= LABEL_MIN_ZOOM;
+    const siteSelected = !!$('siteFilter').value;
+    map.getContainer().classList.toggle('labels-hidden', !(showAll || siteSelected));
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────
 function init() {
     map = L.map('floodMap').setView([CENTER_LAT, CENTER_LON], ZOOM_LEVEL);
@@ -401,7 +423,8 @@ function init() {
     }).addTo(map);
 
     addCountryLayer();                                // NEW
-
+    map.on('zoomend', updateLabelVisibility);
+        
     document.querySelectorAll('.metric-btn').forEach(btn => btn.addEventListener('click', () => {
         currentMetric = btn.dataset.metric; renderAll(false);
     }));
